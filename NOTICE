@@ -1,14 +1,20 @@
-PL/SQL debugging contributions
+Laystock desktop foundation
 
-The PL/SQL debugger incorporates work by Ziyu Yang (yangziyu1230) from:
-https://github.com/yangziyu1230/dbx
-Oracle: 2b4b67eb668f685c9e1972b190abccd063191060 (upstream PR #12067)
-OceanBase Oracle: 1f0aed7f502997ac171e9f70f90619347ddc2767
+This project is derived from DBX (https://github.com/t8y2/dbx), which is
+distributed under the Apache License, Version 2.0. The original LICENSE is
+retained in this repository.
 
-The DBMS_DEBUG call sequences were adapted by that contribution from OceanBase
-Developer Center (ODC V3.3.2.1), https://github.com/oceanbase/odc, Apache-2.0.
-DBX's integration replaces the persistent helper package with anonymous system
-package calls and adds shared desktop/Web session ownership and lifecycle handling.
+The database-client implementation (drivers, SQL editors, AI/MCP/CLI/plugin
+subsystems, documentation and deployment assets) has been removed. What remains
+is the cross-platform desktop application shell and the engineering foundation
+intended as the starting point for a futures trading terminal:
 
-These contributions are distributed under the Apache License, Version 2.0.
-See LICENSE.
+  - Tauri 2 native shell, window/menu/permission management
+  - Rust command layer with typed IPC contracts, shared state and config store
+  - Vue 3 + TypeScript + Vite frontend with routing, state and theming
+  - Build, bundle and CI configuration
+
+No trading, market-data or exchange functionality is implemented in this
+repository yet.
+
+See LICENSE for the full Apache License, Version 2.0 text.

@@ -1,140 +1,48 @@
-.DEFAULT_GOAL := dev
-
-PNPM ?= pnpm
-TAURI_DEV_PORT ?= 1420
-
-.PHONY: help install docs-install check-tauri-dev-port dev dev-fast dev-web dev-backend build package clean docs docs-build check test cargo-check-fast cargo-test-fast db db-list db-verify db-down db-reset db-check db-completion
-
-export DB
-export DB_VERSION
-export DB_BIND_ADDRESS
-export DB_PORT
-export DB_PASSWORD
-export FOLLOW
-export CONFIRM
-
-node_modules/.modules.yaml: package.json pnpm-lock.yaml
-	$(PNPM) install --frozen-lockfile
-
-docs/node_modules/.modules.yaml: docs/package.json docs/pnpm-lock.yaml docs/pnpm-workspace.yaml $(wildcard docs/patches/*.patch)
-	cd docs && $(PNPM) install --frozen-lockfile
+.PHONY: help install dev build bundle dmg check test clean
 
 help:
-	@printf '%s\n' 'DBX development targets:'
-	@printf '%s\n' ''
-	@printf '%s\n' 'App:'
-	@printf '  %-23s %s\n' 'make' 'Start the local desktop development environment'
-	@printf '  %-23s %s\n' 'make dev' 'Start the local desktop development environment'
-	@printf '  %-23s %s\n' 'make dev-fast' 'Start lightweight Tauri dev with DuckDB sidecar support'
-	@printf '  %-23s %s\n' 'make dev-web' 'Start the web frontend development server'
-	@printf '  %-23s %s\n' 'make dev-backend' 'Start the web backend development server'
-	@printf '  %-23s %s\n' 'make build' 'Run type checks and build the desktop frontend'
-	@printf '  %-23s %s\n' 'make package' 'Build the desktop app package'
-	@printf '  %-23s %s\n' 'make clean' 'Remove local Rust build artifacts and caches'
-	@printf '%s\n' ''
-	@printf '%s\n' 'Docs:'
-	@printf '  %-23s %s\n' 'make docs' 'Start the documentation site development server'
-	@printf '  %-23s %s\n' 'make docs-build' 'Build the documentation site'
-	@printf '  %-23s %s\n' 'make docs-install' 'Install documentation site dependencies'
-	@printf '%s\n' ''
-	@printf '%s\n' 'Checks:'
-	@printf '  %-23s %s\n' 'make check' 'Run project checks'
-	@printf '  %-23s %s\n' 'make test' 'Run project tests'
-	@printf '  %-23s %s\n' 'make cargo-check-fast' 'Run Rust check without default features'
-	@printf '  %-23s %s\n' 'make cargo-test-fast' 'Run Rust tests without default features'
-	@printf '%s\n' ''
-	@printf '%s\n' 'Database test environments:'
-	@printf '  %-23s %s\n' 'make db-list' 'List available database versions'
-	@printf '  %-23s %s\n' 'make db DB=mysql@8.4' 'Start and print DBX connection fields'
-	@printf '  %-23s %s\n' 'make db-verify DB=mysql@8.4' 'Start and run smoke checks'
-	@printf '  %-23s %s\n' 'make db-down DB=mysql@8.4' 'Stop an environment'
-	@printf '  %-23s %s\n' 'make db-reset DB=mysql@8.4 CONFIRM=1' 'Delete containers and data'
-	@printf '  %-23s %s\n' 'make db-check' 'Validate every recipe and Compose file'
-	@printf '  %-23s %s\n' 'make db-completion' 'Show Bash/Zsh completion setup'
-	@printf '%s\n' ''
-	@printf '%s\n' 'Setup:'
-	@printf '  %-23s %s\n' 'make install' 'Install root project dependencies'
+	@echo "Laystock desktop foundation"
+	@echo "  make install  install JS + Rust dependencies"
+	@echo "  make dev      run the Tauri app in development mode"
+	@echo "  make build    typecheck + build the frontend bundle"
+	@echo "  make bundle   build the native installer (.app / .dmg on macOS)"
+	@echo "  make dmg      repack the built .app into a HFS+ drag-install .dmg"
+	@echo "  make check    typecheck + cargo check"
+	@echo "  make test     frontend unit tests + Rust unit tests"
 
 install:
-	$(PNPM) install --frozen-lockfile
+	npm install
+	cargo fetch --manifest-path src-tauri/Cargo.toml
 
-docs-install:
-	cd docs && $(PNPM) install --frozen-lockfile
+dev:
+	npm run dev:tauri
 
-ifeq ($(OS),Windows_NT)
-check-tauri-dev-port:
-	@powershell -NoProfile -Command "if (Get-NetTCPConnection -LocalPort $(TAURI_DEV_PORT) -State Listen -ErrorAction SilentlyContinue) { Write-Host 'Port $(TAURI_DEV_PORT) is already in use. DBX Tauri dev requires http://localhost:$(TAURI_DEV_PORT).'; Write-Host ''; Get-NetTCPConnection -LocalPort $(TAURI_DEV_PORT) -State Listen -ErrorAction SilentlyContinue | Format-Table LocalAddress,LocalPort,OwningProcess -AutoSize; Write-Host 'Stop the process above, then run make dev again.'; exit 1 }"
-else
-check-tauri-dev-port:
-	@if lsof -nP -iTCP:$(TAURI_DEV_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
-		echo "Port $(TAURI_DEV_PORT) is already in use. DBX Tauri dev requires http://localhost:$(TAURI_DEV_PORT)."; \
-		echo ""; \
-		lsof -nP -iTCP:$(TAURI_DEV_PORT) -sTCP:LISTEN; \
-		echo ""; \
-		echo "Stop the process above, then run make dev again. Example: kill <PID>"; \
-		exit 1; \
-	fi
-endif
+build:
+	npm run build
 
-dev: node_modules/.modules.yaml check-tauri-dev-port
-	$(PNPM) dev:tauri
+bundle:
+	npm run tauri -- build
 
-dev-fast: node_modules/.modules.yaml check-tauri-dev-port
-	# os-keyring must stay in sync with src-tauri defaults: without it the keychain
-	# key is unreadable and the secret-store migration wizard reappears on every launch.
-	RUST_MIN_STACK=16777216 $(PNPM) dev:tauri -- --no-default-features --features duckdb-sidecar,dynamodb,sqlite-bundled,os-keyring,sqlserver-native-attention
+# 直接把已构建的 .app 打成标准拖拽安装盘。
+# 当 tauri build 的 bundle_dmg.sh 因环境限制（如沙箱禁止挂载卷）失败时使用。
+dmg:
+	@set -e; \
+	APP=target/release/bundle/macos/Laystock.app; \
+	[ -d "$$APP" ] || { echo "缺少 $$APP，请先执行 make bundle"; exit 1; }; \
+	STAGE=$$(mktemp -d); \
+	trap 'rm -rf "$$STAGE"' EXIT; \
+	ditto "$$APP" "$$STAGE/Laystock.app"; \
+	ln -s /Applications "$$STAGE/Applications"; \
+	mkdir -p target/release/bundle/dmg; \
+	hdiutil create -volname Laystock -srcfolder "$$STAGE" -fs HFS+ -ov -format UDZO target/release/bundle/dmg/Laystock_0.1.0_x64.dmg
 
-dev-web: node_modules/.modules.yaml
-	$(PNPM) dev:web
+check:
+	npm run typecheck
+	cargo check --manifest-path src-tauri/Cargo.toml
 
-dev-backend: node_modules/.modules.yaml
-	$(PNPM) dev:backend
-
-build: node_modules/.modules.yaml
-	$(PNPM) build:checked
-
-package: node_modules/.modules.yaml
-	$(PNPM) tauri build
+test:
+	npm test
+	cargo test --manifest-path src-tauri/Cargo.toml
 
 clean:
-	cargo clean
-
-docs: docs/node_modules/.modules.yaml
-	cd docs && ./node_modules/.bin/next dev --hostname 127.0.0.1
-
-docs-build: docs/node_modules/.modules.yaml
-	cd docs && ./node_modules/.bin/next build && node scripts/generate-sitemap.mjs
-
-check: node_modules/.modules.yaml
-	$(PNPM) check
-
-test: node_modules/.modules.yaml
-	$(PNPM) test
-
-cargo-check-fast:
-	cargo check --no-default-features --features sqlite-bundled
-
-cargo-test-fast:
-	RUST_MIN_STACK=8388608 cargo nextest run --no-default-features --features sqlite-bundled --no-fail-fast
-	RUST_MIN_STACK=8388608 cargo test --doc --no-default-features --features sqlite-bundled
-
-db-list:
-	@$(PNPM) db:env -- list
-
-db:
-	@$(PNPM) db:env -- start
-
-db-verify:
-	@$(PNPM) db:env -- verify
-
-db-down:
-	@$(PNPM) db:env -- down
-
-db-reset:
-	@$(PNPM) db:env -- reset
-
-db-check:
-	@$(PNPM) db:env -- check
-
-db-completion:
-	@$(PNPM) db:env -- completion
+	rm -rf dist target
